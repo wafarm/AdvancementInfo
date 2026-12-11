@@ -6,7 +6,6 @@
 package de.guntram.mcmod.advancementinfo.mixin;
 
 import com.mojang.blaze3d.platform.InputConstants;
-import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import de.guntram.mcmod.advancementinfo.AdvancementInfo;
 import de.guntram.mcmod.advancementinfo.AdvancementStep;
 import de.guntram.mcmod.advancementinfo.IteratorReceiver;
@@ -14,6 +13,7 @@ import de.guntram.mcmod.advancementinfo.accessors.AdvancementScreenAccessor;
 import de.guntram.mcmod.advancementinfo.accessors.AdvancementWidgetAccessor;
 import net.minecraft.advancements.AdvancementNode;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.Screen;
@@ -24,7 +24,6 @@ import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.multiplayer.ClientAdvancements;
-import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.resources.language.I18n;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
@@ -58,7 +57,7 @@ public abstract class AdvancementScreenMixin extends Screen implements ClientAdv
     @Unique
     private int scrollPos;
     @Unique
-    private int currentInfoWidth = config.infoWidth.calculate(width);
+    private int currentInfoWidth;
     @Unique
     private EditBox search;
     @Shadow
@@ -108,8 +107,8 @@ public abstract class AdvancementScreenMixin extends Screen implements ClientAdv
         return getAdvTreeYSize(orig) / 2;
     }
 
-    @Redirect(method = "extractWindow", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;blit(Lcom/mojang/renderpearl/api/pipeline/RenderPipeline;Lnet/minecraft/resources/Identifier;IIFFIIII)V"))
-    public void disableDefaultDraw(GuiGraphicsExtractor instance, RenderPipeline renderPipeline, Identifier texture, int x, int y, float u, float v, int width, int height, int textureWidth, int textureHeight) {
+    @Redirect(method = "extractWindow", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;blit(Lnet/minecraft/client/gui/GuiPipeline;Lnet/minecraft/resources/Identifier;IIFFIIII)V"))
+    public void disableDefaultDraw(GuiGraphicsExtractor instance, GuiPipeline guiPipeline, Identifier texture, int x, int y, float u, float v, int width, int height, int textureWidth, int textureHeight) {
         // do nothing
     }
 
@@ -122,8 +121,16 @@ public abstract class AdvancementScreenMixin extends Screen implements ClientAdv
     @Inject(method = "init", at = @At("HEAD"))
     private void initWidgets(CallbackInfo ci) {
         this.showRawCriteria = config.rawDefault;
+        this.currentInfoWidth = config.infoWidth.calculate(width);
+
         this.search = new EditBox(font, 0, 0, CommonComponents.EMPTY);
+        this.search.setX(width - config.marginX - currentInfoWidth + 9);
+        this.search.setY(config.marginY + 18);
+        this.search.setWidth(currentInfoWidth - 18);
+        this.search.setHeight(17);
+
         this.rawToggle = Button.builder(Component.translatable("advancementinfo.infopane.rawToggle"), widget -> toggleRaw()).bounds(0, 0, 40, 16).build();
+        this.rawToggle.setPosition(width - config.marginX - 49, config.marginY + 1);
     }
 
     @Unique
@@ -158,10 +165,10 @@ public abstract class AdvancementScreenMixin extends Screen implements ClientAdv
 
     @Inject(method = "extractRenderState",
         at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/client/gui/screens/advancements/AdvancementsScreen;extractWindow(Lnet/minecraft/client/gui/GuiGraphicsExtractor;II)V"))
-    public void renderRightFrameBackground(GuiGraphicsExtractor context, int mouseX, int mouseY, float delta, CallbackInfo ci) {
+            target = "Lnet/minecraft/client/gui/screens/advancements/AdvancementsScreen;extractWindow(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V"))
+    public void renderRightFrameBackground(GuiGraphicsExtractor graphics, CallbackInfo ci) {
         if (currentInfoWidth == 0) return;
-        context
+        graphics
             .fill(
                 width - config.marginX - currentInfoWidth + 4, config.marginY + 4,
                 width - config.marginX - 4, height - config.marginY - 4, 0xffc0c0c0);
@@ -169,8 +176,8 @@ public abstract class AdvancementScreenMixin extends Screen implements ClientAdv
 
     @Inject(method = "extractWindow",
         at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;blit(Lcom/mojang/renderpearl/api/pipeline/RenderPipeline;Lnet/minecraft/resources/Identifier;IIFFIIII)V"))
-    public void renderFrames(GuiGraphicsExtractor context, int mouseX, int mouseY, CallbackInfo ci) {
+            target = "Lnet/minecraft/client/gui/GuiGraphicsExtractor;blit(Lnet/minecraft/client/gui/GuiPipeline;Lnet/minecraft/resources/Identifier;IIFFIIII)V"))
+    public void renderFrames(GuiGraphicsExtractor graphics, CallbackInfo ci) {
         int x = this.leftPos;
         int y = this.topPos;
 
@@ -198,19 +205,19 @@ public abstract class AdvancementScreenMixin extends Screen implements ClientAdv
         int rightQuadX = width - config.marginX - halfW - iw + clipXh;
         int bottomQuadY = height - config.marginY - halfH + clipYh;
 
-        context.blit(RenderPipelines.GUI_TEXTURED, WINDOW_LOCATION, x, y, 0, 0, halfW - clipXl, halfH - clipYl, 256, 256);
-        context.blit(RenderPipelines.GUI_TEXTURED, WINDOW_LOCATION, rightQuadX, y, halfW + clipXh, 0, halfW - clipXh, halfH - clipYl, 256, 256); // top right
-        context.blit(RenderPipelines.GUI_TEXTURED, WINDOW_LOCATION, x, bottomQuadY, 0, halfH + clipYh, halfW - clipXl, halfH - clipYh, 256, 256); // bottom left
-        context.blit(RenderPipelines.GUI_TEXTURED, WINDOW_LOCATION, rightQuadX, bottomQuadY, halfW + clipXh, halfH + clipYh, halfW - clipXh, halfH - clipYh, 256, 256); // bottom right
+        graphics.blit(GuiPipeline.TEXTURED, WINDOW_LOCATION, x, y, 0, 0, halfW - clipXl, halfH - clipYl, 256, 256);
+        graphics.blit(GuiPipeline.TEXTURED, WINDOW_LOCATION, rightQuadX, y, halfW + clipXh, 0, halfW - clipXh, halfH - clipYl, 256, 256); // top right
+        graphics.blit(GuiPipeline.TEXTURED, WINDOW_LOCATION, x, bottomQuadY, 0, halfH + clipYh, halfW - clipXl, halfH - clipYh, 256, 256); // bottom left
+        graphics.blit(GuiPipeline.TEXTURED, WINDOW_LOCATION, rightQuadX, bottomQuadY, halfW + clipXh, halfH + clipYh, halfW - clipXh, halfH - clipYh, 256, 256); // bottom right
 
         // draw borders
         iterate(x + halfW - clipXl, rightQuadX, 200, (pos, len) -> {
-            context.blit(RenderPipelines.GUI_TEXTURED, WINDOW_LOCATION, pos, y, 15, 0, len, halfH, 256, 256); // top
-            context.blit(RenderPipelines.GUI_TEXTURED, WINDOW_LOCATION, pos, bottomQuadY, 15, halfH + clipYh, len, halfH - clipYh, 256, 256); // bottom
+            graphics.blit(GuiPipeline.TEXTURED, WINDOW_LOCATION, pos, y, 15, 0, len, halfH, 256, 256); // top
+            graphics.blit(GuiPipeline.TEXTURED, WINDOW_LOCATION, pos, bottomQuadY, 15, halfH + clipYh, len, halfH - clipYh, 256, 256); // bottom
         });
         iterate(y + halfH - clipYl, bottomQuadY, 100, (pos, len) -> {
-            context.blit(RenderPipelines.GUI_TEXTURED, WINDOW_LOCATION, x, pos, 0, 25, halfW, len, 256, 256); // left
-            context.blit(RenderPipelines.GUI_TEXTURED, WINDOW_LOCATION, rightQuadX, pos, halfW + clipXh, 25, halfW - clipXh, len, 256, 256); // right
+            graphics.blit(GuiPipeline.TEXTURED, WINDOW_LOCATION, x, pos, 0, 25, halfW, len, 256, 256); // left
+            graphics.blit(GuiPipeline.TEXTURED, WINDOW_LOCATION, rightQuadX, pos, halfW + clipXh, 25, halfW - clipXh, len, 256, 256); // right
         });
 
         if (currentInfoWidth == 0) return;
@@ -218,16 +225,16 @@ public abstract class AdvancementScreenMixin extends Screen implements ClientAdv
         // draw info corners
         int infoWl = (int) (iw / 2.);
         int infoWh = (int) (iw / 2. + 0.5);
-        context.blit(RenderPipelines.GUI_TEXTURED, WINDOW_LOCATION, width - config.marginX - iw, y, 0, 0, infoWh, halfH, 256, 256); //
-        context.blit(RenderPipelines.GUI_TEXTURED, WINDOW_LOCATION, width - config.marginX - infoWl, y, screenW - infoWl, 0, infoWl, halfH, 256, 256);
-        context.blit(RenderPipelines.GUI_TEXTURED, WINDOW_LOCATION, width - config.marginX - iw, bottomQuadY, 0, halfH, infoWh, halfH, 256, 256);
-        context.blit(RenderPipelines.GUI_TEXTURED, WINDOW_LOCATION, width - config.marginX - infoWl, bottomQuadY, screenW - infoWl, halfH, infoWl, halfH, 256, 256);
+        graphics.blit(GuiPipeline.TEXTURED, WINDOW_LOCATION, width - config.marginX - iw, y, 0, 0, infoWh, halfH, 256, 256); //
+        graphics.blit(GuiPipeline.TEXTURED, WINDOW_LOCATION, width - config.marginX - infoWl, y, screenW - infoWl, 0, infoWl, halfH, 256, 256);
+        graphics.blit(GuiPipeline.TEXTURED, WINDOW_LOCATION, width - config.marginX - iw, bottomQuadY, 0, halfH, infoWh, halfH, 256, 256);
+        graphics.blit(GuiPipeline.TEXTURED, WINDOW_LOCATION, width - config.marginX - infoWl, bottomQuadY, screenW - infoWl, halfH, infoWl, halfH, 256, 256);
 
         // draw info borders
         // Note: If the info box is too wide there would be missing top & bottom borders
         iterate(halfH + config.marginY, bottomQuadY, 100, (pos, len) -> {
-            context.blit(RenderPipelines.GUI_TEXTURED, WINDOW_LOCATION, width - config.marginX - iw, pos, 0, 25, iw / 2, len, 256, 256); // left
-            context.blit(RenderPipelines.GUI_TEXTURED, WINDOW_LOCATION, width - config.marginX - iw / 2, pos, screenW - iw / 2, 25, iw / 2, len, 256, 256); // right
+            graphics.blit(GuiPipeline.TEXTURED, WINDOW_LOCATION, width - config.marginX - iw, pos, 0, 25, iw / 2, len, 256, 256); // left
+            graphics.blit(GuiPipeline.TEXTURED, WINDOW_LOCATION, width - config.marginX - iw / 2, pos, screenW - iw / 2, 25, iw / 2, len, 256, 256); // right
         });
     }
 
@@ -245,32 +252,22 @@ public abstract class AdvancementScreenMixin extends Screen implements ClientAdv
         }
     }
 
-    @Inject(method = "extractWindow", at = @At("HEAD"))
-    public void calculateLayout(GuiGraphicsExtractor context, int mouseX, int mouseY, CallbackInfo ci) {
-        currentInfoWidth = config.infoWidth.calculate(width);
-        search.setX(width - config.marginX - currentInfoWidth + 9);
-        search.setY(config.marginY + 18);
-        search.setWidth(currentInfoWidth - 18);
-        search.setHeight(17);
-        rawToggle.setPosition(width - config.marginX - 49, config.marginY + 1);
-    }
-
     @Inject(method = "extractWindow", at = @At("RETURN"))
-    public void renderRightFrameTitle(GuiGraphicsExtractor context, int mouseX, int mouseY, CallbackInfo ci) {
+    public void renderRightFrameTitle(GuiGraphicsExtractor graphics, CallbackInfo ci) {
         if (currentInfoWidth == 0) return;
-        context.text(font, I18n.get("advancementinfo.infopane"), width - config.marginX - currentInfoWidth + 8, this.topPos + 6, 0xFF404040, false);
+        graphics.text(font, I18n.get("advancementinfo.infopane"), width - config.marginX - currentInfoWidth + 8, this.topPos + 6, 0xFF404040, false);
     }
 
-    @Inject(method = "extractRenderState", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/screens/advancements/AdvancementsScreen;extractWindow(Lnet/minecraft/client/gui/GuiGraphicsExtractor;II)V", shift = At.Shift.AFTER))
-    public void renderRightFrameWidgets(GuiGraphicsExtractor context, int mouseX, int mouseY, float deltaTicks, CallbackInfo ci) {
+    @Inject(method = "extractRenderState", at = @At(value = "INVOKE", target = "Lnet/minecraft/client/gui/screens/advancements/AdvancementsScreen;extractWindow(Lnet/minecraft/client/gui/GuiGraphicsExtractor;)V", shift = At.Shift.AFTER))
+    public void renderRightFrameWidgets(GuiGraphicsExtractor graphics, CallbackInfo ci) {
         if (currentInfoWidth == 0) return;
-        search.extractWidgetRenderState(context, mouseX, mouseY, deltaTicks);
-        rawToggle.extractRenderState(context, mouseX, mouseY, deltaTicks);
+        search.extractWidgetRenderState(graphics);
+        rawToggle.extractRenderState(graphics);
 
         if (AdvancementInfo.mouseClicked != null) {
-            renderCriteria(context, AdvancementInfo.mouseClicked);
+            renderCriteria(graphics, AdvancementInfo.mouseClicked);
         } else if (AdvancementInfo.mouseOver != null || AdvancementInfo.cachedClickList != null) {
-            renderCriteria(context, AdvancementInfo.mouseOver);
+            renderCriteria(graphics, AdvancementInfo.mouseOver);
         }
     }
 
