@@ -18,6 +18,7 @@ import org.spongepowered.asm.mixin.injection.Constant;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyConstant;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import static de.guntram.mcmod.advancementinfo.AdvancementInfo.config;
 
@@ -33,6 +34,18 @@ public class AdvancementTabMixin {
     @Shadow
     private boolean centered;
 
+    @Shadow
+    private int minX;
+    @Shadow
+    private int maxX;
+    @Shadow
+    private int minY;
+    @Shadow
+    private int maxY;
+    @Shadow
+    private double scrollX;
+    @Shadow
+    private double scrollY;
     @Unique
     private int currentInfoWidth;
     @Unique
@@ -44,8 +57,8 @@ public class AdvancementTabMixin {
     @Unique
     private int contentHeight = -1;
 
-    @Inject(method = "extractContents", at = @At("HEAD"))
-    private void updateLayout(GuiGraphicsExtractor context, int x, int y, CallbackInfo ci) {
+    @Unique
+    private void updateLayout() {
         if (screen != null) {
             if (screen.width != screenWidth || screen.height != screenHeight) {
                 centered = false; // make tab recalculate origin
@@ -57,6 +70,12 @@ public class AdvancementTabMixin {
                 contentHeight = screen.height - config.marginY * 2 - 3 * 9;
             }
         }
+    }
+
+
+    @Inject(method = "extractContents", at = @At("HEAD"))
+    private void updateLayoutOnExtract(GuiGraphicsExtractor graphics, int windowLeft, int windowTop, CallbackInfo ci) {
+        updateLayout();
     }
 
     // space of the whole internal advancements widget
@@ -72,12 +91,17 @@ public class AdvancementTabMixin {
 
     // origin of the shown tree within the scrollable space
 
-    @ModifyConstant(method = "extractContents", constant = @Constant(intValue = 117), require = 1)
+    @Inject(method = "centerIfNeeded", at = @At("HEAD"))
+    private void updateLayoutBeforeCentering(CallbackInfo ci) {
+        updateLayout();
+    }
+
+    @ModifyConstant(method = "centerIfNeeded", constant = @Constant(intValue = 117), require = 1)
     private int getAdvTreeXOrig(int orig) {
         return contentWidth / 2;
     }
 
-    @ModifyConstant(method = "extractContents", constant = @Constant(intValue = 56), require = 1)
+    @ModifyConstant(method = "centerIfNeeded", constant = @Constant(intValue = 56), require = 1)
     private int getAdvTreeYOrig(int orig) {
         return contentHeight / 2;
     }
